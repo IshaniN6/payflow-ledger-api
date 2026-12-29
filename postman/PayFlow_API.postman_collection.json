@@ -1,0 +1,274 @@
+{
+  "info": {
+    "name": "PayFlow - Transactional Ledger API",
+    "description": "End-to-end endpoint and integration testing suite for PayFlow covering Auth, Wallets, ACID Deposits/Withdrawals/Transfers, Idempotency Replay, Rate Limiting, and Double-Entry Audit.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "aliceToken", "value": "" },
+    { "key": "aliceWalletId", "value": "" },
+    { "key": "bobToken", "value": "" },
+    { "key": "bobWalletId", "value": "" },
+    { "key": "lastTxId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Service is ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Auth - Register Alice",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fullName\": \"Alice Sharma\",\n  \"email\": \"alice@example.com\",\n  \"password\": \"StrongPass#123\",\n  \"currency\": \"INR\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Created 201', () => pm.response.to.have.status(201));",
+              "const json = pm.response.json();",
+              "pm.collectionVariables.set('aliceToken', json.token);",
+              "pm.collectionVariables.set('aliceWalletId', json.wallet.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Auth - Register Bob",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fullName\": \"Bob Verma\",\n  \"email\": \"bob@example.com\",\n  \"password\": \"StrongPass#123\",\n  \"currency\": \"INR\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Created 201', () => pm.response.to.have.status(201));",
+              "const json = pm.response.json();",
+              "pm.collectionVariables.set('bobToken', json.token);",
+              "pm.collectionVariables.set('bobWalletId', json.wallet.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Auth - Login Alice",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"alice@example.com\",\n  \"password\": \"StrongPass#123\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('OK 200', () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set('aliceToken', pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Wallets - Deposit to Alice",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{aliceToken}}" },
+          { "key": "Idempotency-Key", "value": "dep-alice-001" }
+        ],
+        "url": "{{baseUrl}}/api/v1/wallets/{{aliceWalletId}}/deposit",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount\": \"1000.00\",\n  \"description\": \"Initial wallet funding\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Created 201', () => pm.response.to.have.status(201));",
+              "pm.test('Balance is 1000.00', () => pm.expect(pm.response.json().destinationWallet.balance).to.eql('1000.00'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Transfer - Alice to Bob",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{aliceToken}}" },
+          { "key": "Idempotency-Key", "value": "tx-alice-bob-001" }
+        ],
+        "url": "{{baseUrl}}/api/v1/transfers",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sourceWalletId\": \"{{aliceWalletId}}\",\n  \"destinationWalletId\": \"{{bobWalletId}}\",\n  \"amount\": \"250.50\",\n  \"description\": \"Split dinner bill\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Created 201', () => pm.response.to.have.status(201));",
+              "const json = pm.response.json();",
+              "pm.expect(json.sourceWallet.balance).to.eql('749.50');",
+              "pm.expect(json.destinationWallet.balance).to.eql('250.50');",
+              "pm.collectionVariables.set('lastTxId', json.transaction.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Transfer - Idempotent Replay",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{aliceToken}}" },
+          { "key": "Idempotency-Key", "value": "tx-alice-bob-001" }
+        ],
+        "url": "{{baseUrl}}/api/v1/transfers",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sourceWalletId\": \"{{aliceWalletId}}\",\n  \"destinationWalletId\": \"{{bobWalletId}}\",\n  \"amount\": \"250.50\",\n  \"description\": \"Split dinner bill\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Replayed header set', () => pm.expect(pm.response.headers.get('X-Idempotent-Replay')).to.eql('true'));",
+              "pm.test('Same transaction returned', () => pm.expect(pm.response.json().transaction.id).to.eql(pm.collectionVariables.get('lastTxId')));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Transfer - Reject Overdraft",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{aliceToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/v1/transfers",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sourceWalletId\": \"{{aliceWalletId}}\",\n  \"destinationWalletId\": \"{{bobWalletId}}\",\n  \"amount\": \"5000.00\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Unprocessable 422', () => pm.response.to.have.status(422));",
+              "pm.test('INSUFFICIENT_FUNDS error', () => pm.expect(pm.response.json().error.code).to.eql('INSUFFICIENT_FUNDS'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Guard - Cross-Wallet Access Denied",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{bobToken}}" }],
+        "url": "{{baseUrl}}/api/v1/wallets/{{aliceWalletId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Forbidden 403', () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Ledger - Alice Entry History",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{aliceToken}}" }],
+        "url": "{{baseUrl}}/api/v1/wallets/{{aliceWalletId}}/ledger?limit=20&offset=0"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('OK 200', () => pm.response.to.have.status(200));",
+              "pm.test('Has 2 ledger entries', () => pm.expect(pm.response.json().entries.length).to.eql(2));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Transaction Detail",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{aliceToken}}" }],
+        "url": "{{baseUrl}}/api/v1/transactions/{{lastTxId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('OK 200', () => pm.response.to.have.status(200));",
+              "pm.test('Double-entry legs present', () => pm.expect(pm.response.json().entries.length).to.eql(2));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

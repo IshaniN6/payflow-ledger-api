@@ -1,0 +1,37 @@
+{
+  "name": "payflow-ledger-api",
+  "version": "1.0.0",
+  "description": "Concurrency-aware transactional wallet and double-entry ledger REST API built with Node.js, Express, PostgreSQL/SQLite, and rate limiting.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test tests/ledger.test.js",
+    "db:schema": "cat db/schema.sql"
+  },
+  "keywords": [
+    "nodejs",
+    "express",
+    "postgresql",
+    "sqlite",
+    "acid",
+    "double-entry-ledger",
+    "concurrency",
+    "rate-limiting",
+    "postman"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.13.1"
+  }
+}
